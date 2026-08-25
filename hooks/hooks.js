@@ -1,37 +1,40 @@
-import { Before, After, BeforeAll, AfterAll, BeforeStep, AfterStep } from '@cucumber/cucumber';
+import { Before, After, BeforeAll, AfterAll, BeforeStep, AfterStep, Status } from '@cucumber/cucumber';
+import { chromium } from '@playwright/test';
+
+let browser;
 
 BeforeAll(async function () {
-    console.log('Before All');
+     browser = await chromium.launch({ headless: process.env.HEADLESS !== 'false' });
 });
 
 AfterAll(async function () {
-    console.log('After All');
+    await browser?.close();
 });
 
-Before({ tags: '@smoke' }, async function () {
-    console.log('Before Each Scenario1');
-});
-
-After({ tags: '@smoke' }, async function () {
-    console.log('After Each Scenario1');
-});
-
-Before({ tags: '@regression' }, async function () {
-    console.log('Before Each Scenario2');
-});
-
-After({ tags: '@regression' }, async function () {
-    console.log('After Each Scenario2');
+Before(async function () {
+    this.context = await browser.newContext();
+    this.page = await this.context.newPage();
+    await this.page.goto('https://www.saucedemo.com/', {
+        waitUntil: 'domcontentloaded',
+        timeout: 30000,
+    });
 });
 
 After(async function () {
-    await this.browser?.close();
+    if (this.page?.url().includes('/inventory.html')) {
+        await this.page.getByRole('button', { name: 'Open Menu' }).click();
+        await this.page.getByRole('link', { name: 'Logout' }).click();
+    }
+    await this.context?.close();
 });
 
-BeforeStep(async function () {
-    console.log('Before Each Step');
+BeforeStep(async function ({ pickleStep }) {
+    console.log(`Starting step: ${pickleStep.text}`);
 });
 
-AfterStep(async function () {
-    console.log('After Each Step');
+AfterStep(async function ({ pickleStep, result }) {
+    if (result?.status === Status.FAILED && this.page) {
+        console.error(`Failed step: ${pickleStep.text}`);
+        await this.attach(await this.page.screenshot(), 'image/png');
+    }
 });
